@@ -97,7 +97,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .day{display:flex;flex-direction:column;gap:10px}
 .dayhead{font:12px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:6px;display:flex;justify-content:space-between}
 .slot{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--cat);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
-.slot.comms{--cat:var(--comms)} .slot.broadcast{--cat:var(--broadcast)} .slot.devon{--cat:var(--devon)} .slot.london{--cat:var(--london)} .slot.outreach{--cat:var(--outreach)}
+.slot.comms{--cat:var(--comms)} .slot.broadcast{--cat:var(--broadcast)} .slot.devon{--cat:var(--devon)} .slot.london{--cat:var(--london)} .slot.linked{outline:3px solid var(--onair);outline-offset:2px}
+    .slot.outreach{--cat:var(--outreach)}
 .slot.pass{opacity:.55}
 .slot.unread h2::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--onair);margin-right:7px;vertical-align:2px}
 .slot.unread h2{font-weight:700}
@@ -431,7 +432,7 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
   const CATNAME = {comms:'Comms and content', broadcast:'Broadcast and arts', devon:'Devon and flexible', london:'London, for reference'};
   let PAGEPW = '';
   let ONLY = (() => { try { return JSON.parse(localStorage.getItem('rundown.only') || '{}') || {}; } catch(e){ return {}; } })();
-  let DATA = null, marks = {}, cat = 'all', statusView = 'new', tab = 'roles', CORR = null, corrP = null, marksAt = {}, oView = 'new', cView = 'sent';
+  let DATA = null, marks = {}, cat = 'all', statusView = 'new', tab = 'roles', CORR = null, corrP = null, marksAt = {}, oView = 'new', cView = 'sent', wantSend = null, wantScrolled = false;
 
   function ls(k, v){ try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){ return null; } }
   try { marks = JSON.parse(ls(MARKS) || '{}') || {}; } catch(e){ marks = {}; }
@@ -517,7 +518,19 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
   function start(){
     if (DATA.generated) $('updated').textContent = 'Updated ' + new Date(DATA.generated).toLocaleString('en-GB',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
     renderRoles(); renderOutreach(); renderAlerts(); renderCvs(); loadServerCv(); loadServerMarks(); loadForms(); if (api()) loadCorr().then(() => { if (tab !== 'sent') renderCorr(); renderRoles(); }).catch(() => {});
+    openFromLink();
   }
+  // A "Send with my CV" button in the morning email links here as #send=<id>: open that speculative email with its Send panel ready.
+  function openFromLink(){
+    const m = location.hash.match(/^#send=([a-z0-9-]{1,120})$/i); if (!m) return;
+    const o = arr(DATA.outreach).find(x => x.id === m[1]);
+    try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+    if (!o) return;
+    wantSend = o.id; wantScrolled = false;
+    if (oView !== 'everything' && statusOf(o,'out') !== oView){ oView = 'everything'; document.querySelectorAll('#oSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.o === 'everything'))); }
+    showTab('outreach'); renderOutreach();
+  }
+  window.addEventListener('hashchange', () => { if (DATA) openFromLink(); });
 
   /* ---------- roles ---------- */
   function renderRoles(){
@@ -996,11 +1009,13 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
       if (api() && s !== 'sent'){
         const sb = el('button','btn solid','Send from here'); sb.type = 'button'; left.append(sb); let comp = null;
         sb.addEventListener('click', () => {
-          if (comp){ comp.hidden = !comp.hidden; return; }
-          comp = composer({kind:'out', id:o.id, label: str(o.org), to: /@/.test(str(o.contact)) ? o.contact : '', subject: o.subject, body: o.email, cvKey:'base', lang: o.language, note: prior.length ? 'You have already written to this organisation (see above).' : '', onSent: () => { markSent('out', o.id); CORR = null; renderOutreach(); }});
+          if (comp){ comp.hidden = !comp.hidden; if (comp.hidden && wantSend === o.id) wantSend = null; return; }
+          comp = composer({kind:'out', id:o.id, label: str(o.org), to: /@/.test(str(o.contact)) ? o.contact : '', subject: o.subject, body: o.email, cvKey:'base', lang: o.language, note: prior.length ? 'You have already written to this organisation (see above).' : '', onSent: () => { if (wantSend === o.id) wantSend = null; markSent('out', o.id); CORR = null; renderOutreach(); }});
           c.append(comp);
         });
+        if (o.id === wantSend) sb.click();
       }
+      if (o.id === wantSend && !wantScrolled){ wantScrolled = true; c.classList.add('linked'); requestAnimationFrame(() => c.scrollIntoView({block:'start', behavior:'auto'})); }
       const acts = el('div','acts');
       [['saved','saved','Interested'],['applied','sent','Email sent'],['pass','skip','Not interested']].forEach(([cls,k,l]) => { const b = el('button','act ' + cls, l); b.type='button'; b.setAttribute('aria-pressed', String(s === k)); b.addEventListener('click', () => setMark(o,'out',k,renderOutreach)); acts.append(b); });
       row.append(left, acts); c.append(row);
