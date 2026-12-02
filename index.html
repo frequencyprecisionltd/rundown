@@ -154,9 +154,17 @@ h2{font:600 19px/1.2 var(--display);margin:2px 0 0;overflow-wrap:anywhere;text-w
 .status{font:12px var(--mono);color:var(--muted)}
 .addr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .addr code{font:13px var(--mono);background:var(--chip);padding:4px 8px;border-radius:5px;overflow-wrap:anywhere;user-select:all}
-.alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-.alert{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink)}
-.alert strong{font:600 16px var(--display)} .alert span{color:var(--muted);font-size:13px}
+.alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.alert{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--comms);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.alert.media{border-left-color:var(--broadcast)} .alert.intl{border-left-color:var(--outreach)} .alert.paid{border-left-color:var(--onair)}
+.alert .ahead{display:flex;align-items:center;gap:8px}
+.alert strong{font:600 18px var(--display);flex:1} .alert .what{color:var(--ink);font-size:14px}
+.alert .cost{display:inline-block;align-self:flex-start;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--ink)}
+.alert .cost.free{background:#d8f3e3;color:#145c36} .alert .cost.fee{background:#fde2e4;color:#8a1520}
+.alert .info{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--muted);background:none;color:var(--ink);font:italic 700 14px Georgia,serif;cursor:pointer;flex:none}
+.alert .info[aria-expanded="true"]{background:var(--ink);color:var(--surface)}
+.alert .more{font-size:13px;color:var(--muted);line-height:1.45}
+.alert .go{align-self:flex-start;margin-top:4px;font-weight:600;font-size:14px;padding:7px 12px;border-radius:8px;background:var(--ink);color:var(--surface);text-decoration:none}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:24px 20px}
 .empty h2{font-size:18px} .empty p{margin:6px 0 0;color:var(--muted)}
 .lock{max-width:420px;margin:12vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:24px;display:flex;flex-direction:column;gap:12px}
@@ -414,7 +422,10 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
           <li><b>Guardian Jobs:</b> make a free account with your application inbox, search, then "Create job alert".</li>
           <li><b>CharityJob, Timewise, Arts Jobs, Culture Jobs, Escape the City, Indeed:</b> the same: search with the remote or part time filter, then save the search as an email alert.</li>
           <li><b>BBC Careers and France Médias Monde:</b> sign up for their job alerts if you would like to hear about BBC or RFI and France 24 roles.</li>
+          <li><b>Adzuna:</b> one search covers thousands of UK job sites; save "producer", "podcast" or "communications" searches with remote or part time as free email alerts.</li>
+          <li><b>ProductionBase (paid):</b> the specialist board for freelance TV, radio and podcast work, with many members only adverts and a daily alert email. Tap the <b>i</b> on its card below for what it costs.</li>
         </ol>
+        <p class="why">Tap the <b>i</b> on any card below to see what the site is for, what it specialises in and whether it costs anything.</p>
       </div>
       <p class="sub">Set a saved search or email alert on each of these. Suggested searches: "producer remote part time", "head of communications remote", "editorial consultant", "chargé de communication télétravail".</p>
       <div class="alerts" id="alerts"></div>
@@ -1980,22 +1991,37 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
 
   /* ---------- alerts ---------- */
   function renderAlerts(){
+    // [name, short line, cost label, free?, group, what they are for and specialise in, url]
     const SITES = [
-      ['LinkedIn Jobs','Remote and part-time filters for producer and comms roles','https://www.linkedin.com/jobs/'],
-      ['Guardian Jobs','Media, arts, charity and public sector roles','https://jobs.theguardian.com/'],
-      ['BBC Careers','Producer and editorial roles, including Channel Islands','https://careers.bbc.co.uk/'],
-      ['Podnews Jobs','Podcast and audio roles, many remote','https://podnews.net/jobs'],
-      ['Timewise Jobs','Senior part-time and flexible roles','https://www.timewisejobs.co.uk/'],
-      ['CharityJob','Charity and NGO comms roles, remote filter','https://www.charityjob.co.uk/'],
-      ['Arts Jobs','Arts Council England listings','https://www.artsjobs.org.uk/'],
-      ['ReliefWeb Jobs','Home-based UN and NGO consultancies','https://reliefweb.int/jobs'],
-      ['UN Careers','UN consultancies and posts','https://careers.un.org/'],
-      ['Escape the City','Purpose-led roles with a remote filter','https://www.escapethecity.org/'],
-      ['Welcome to the Jungle','French jobs, search télétravail or freelance','https://www.welcometothejungle.com/fr/jobs'],
-      ['France Médias Monde','France 24, RFI and MCD careers','https://www.francemediasmonde.com/']
+      ['Adzuna','Searches thousands of UK job sites at once','Free','free','comms','A job search engine that collects adverts from thousands of UK job boards and employer sites in one place. Good for catching remote and part time roles that never reach the specialist boards. Free to use, with free email alerts. The daily search can also read it directly once its free developer key is set up.','https://www.adzuna.co.uk/'],
+      ['ProductionBase','TV, radio and podcast freelance jobs','Paid membership','fee','media','The specialist job board for freelance TV, radio and podcast crews: producers, podcast producers, audio editors, researchers and edit producers. Many adverts are for members only, and members get a daily job alert email. It needs a paid membership, monthly (cancel any time) or yearly; check the price on their Membership Benefits page. Bectu members get 25% off.','https://www.productionbase.co.uk/'],
+      ['Mandy','Film, TV, radio and audio crew jobs','Check their site','fee','media','A long running crew jobs board for film, TV, radio and audio work, including freelance producer and researcher roles. You make a profile and set job alerts. Check their site for what is free and what needs a paid upgrade.','https://www.mandy.com/'],
+      ['Podnews Jobs','Podcast and audio roles, many remote','Free','free','media','The podcast industry\'s news site lists podcast and audio jobs worldwide, many remote: producers, editors, hosts and audio leads. Free to read, and you can follow it by email or its feed.','https://podnews.net/jobs'],
+      ['The Talent Manager','TV and podcast production jobs and companies','Free','free','media','A UK site for TV and podcast production people: job adverts, plus profiles of production companies that you can follow. Free to join.','https://www.thetalentmanager.com/'],
+      ['Guardian Jobs','Media, arts, charity and public sector roles','Free','free','comms','The Guardian\'s jobs site, strong for media, arts, charity, NGO and public sector roles, including senior communications posts. Free account and free email alerts.','https://jobs.theguardian.com/'],
+      ['LinkedIn Jobs','Remote and part time filters for producer and comms roles','Free','free','comms','The biggest professional network. Search jobs with the Remote and Part time filters and switch on "Set alert". Free; the paid Premium is not needed for alerts.','https://www.linkedin.com/jobs/'],
+      ['CharityJob','Charity and NGO comms roles, remote filter','Free','free','comms','The main UK charity jobs board: communications, content, editorial and campaigns roles, with good remote and part time filters. Free account and free email alerts.','https://www.charityjob.co.uk/'],
+      ['Timewise Jobs','Senior part time and flexible roles','Free','free','comms','A board only for part time and flexible jobs, including senior and well paid ones. Free account and free alerts.','https://www.timewisejobs.co.uk/'],
+      ['Arts Jobs','Arts Council England listings','Free','free','media','Arts Council England\'s jobs board: galleries, museums, festivals, theatres and arts organisations across England, including freelance commissions. Free to read and free email alerts.','https://www.artsjobs.org.uk/'],
+      ['BBC Careers','Producer and editorial roles, including Channel Islands','Free','free','media','BBC jobs, including posts outside London and in Jersey and Guernsey. Free job alerts.','https://careers.bbc.co.uk/'],
+      ['Escape the City','Purpose led roles with a remote filter','Free','free','comms','Jobs at mission driven organisations, with a remote filter. Free to search and free alerts.','https://www.escapethecity.org/'],
+      ['ReliefWeb Jobs','Home based UN and NGO consultancies','Free','free','intl','The UN\'s humanitarian information site lists NGO and UN jobs and consultancies worldwide, many home based: writers, editors, communications. Free, with email alerts.','https://reliefweb.int/jobs'],
+      ['UN Careers','UN consultancies and posts','Free','free','intl','The UN\'s own job site for staff posts and consultancies, including home based ones. Free account and alerts.','https://careers.un.org/'],
+      ['Welcome to the Jungle','French jobs: search télétravail or freelance','Free','free','intl','A big French jobs site. Search "télétravail", "freelance" or "temps partiel", and places like La Réunion or Martinique. Free account and alerts.','https://www.welcometothejungle.com/fr/jobs'],
+      ['France Médias Monde','France 24, RFI and MCD careers','Free','free','intl','Careers at France 24, RFI and Monte Carlo Doualiya, the French international broadcasters, including French language producer and journalist roles.','https://www.francemediasmonde.com/']
     ];
     const box = $('alerts'); box.replaceChildren();
-    SITES.forEach(([n,d,u]) => { const a = el('a','alert'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.append(el('strong',null,n), el('span',null,d)); box.append(a); });
+    SITES.forEach(([n,d,cost,kind,grp,more,u], i) => {
+      const c = el('div','alert ' + grp + (kind === 'fee' ? ' paid' : ''));
+      const head = el('div','ahead'); head.append(el('strong',null,n));
+      const ib = el('button','info','i'); ib.type = 'button'; ib.setAttribute('aria-label','What is ' + n + '?'); ib.setAttribute('aria-expanded','false');
+      const mo = el('p','more',more); mo.hidden = true; mo.id = 'alertMore' + i; ib.setAttribute('aria-controls', mo.id);
+      ib.addEventListener('click', () => { mo.hidden = !mo.hidden; ib.setAttribute('aria-expanded', String(!mo.hidden)); });
+      head.append(ib);
+      const a = el('a','go','Open ' + n); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      c.append(head, el('span','what',d), el('span','cost ' + kind, cost), mo, a);
+      box.append(c);
+    });
   }
 })();
 </script>
