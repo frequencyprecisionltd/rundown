@@ -34,7 +34,7 @@
  *   {action:"location", token, pageUrl?, repo?}      where the board lives (its web address and GitHub owner/name); used when the board moves
  *   {action:"extras", token, op, ...}               website extras (journal, audio library, projects): get, settings, save, delete, move, upload
  *   GET ?id=extras&w=journal|audio|projects  -> public list for the website box (only when switched on)
- *   {action:"notify", token, to?}                      where activity alerts go (her personal inbox); activityCheck() runs hourly after setupAlerts()
+ *   {action:"notify", token, to?}                      where activity alerts go (her personal inbox); activityCheck() runs once a day (9am) after setupAlerts()
  *   {action:"contact", name, email, message}            PUBLIC: the website contact form (no token)
  *
  * The service never sees codes or readable CVs: browsers encrypt with the code before sending,
@@ -363,11 +363,27 @@ function backups_(b) {
 }
 function notifyTo_() { return String(PROPS.getProperty('notifyTo') || '').split(',').map(function (s) { return s.trim(); }).filter(emailOk_); }
 function esc_(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-// Runs on a timer (see setupAlerts). Emails only when there is something new since the last check.
+// The morning job run emails the day's speculative drafts to this account (not to her personal inbox).
+// activityCheck() puts them into her one daily email and archives the original, so she gets one email a day at most.
+// The sender's address is kept in the Script Property digestFrom (not in this public code).
+function digestFrom_() { var a = String(PROPS.getProperty('digestFrom') || '').trim().toLowerCase(); return emailOk_(a) ? a : ''; }
+function isDigest_(addr, subject) { var f = digestFrom_(); return !!f && addr === f && /speculative emails/i.test(String(subject || '')); }
+function takeDigest_() {
+  var out = null, f = digestFrom_(); if (!f) return null;
+  GmailApp.search('in:inbox from:' + f + ' subject:"speculative emails" newer_than:3d', 0, 10).forEach(function (th) {
+    var msgs = th.getMessages(), m = msgs[msgs.length - 1];
+    if (!out || m.getDate().getTime() > out.t) out = { t: m.getDate().getTime(), subject: m.getSubject(), html: m.getBody(), text: m.getPlainBody() };
+    th.markRead(); th.moveToArchive();
+  });
+  return out;
+}
+// Runs once a day (see setupAlerts). Sends ONE email to her personal inbox, only when there is something new:
+// today's speculative drafts, replies, bounces and website messages together.
 function activityCheck() {
   var to = notifyTo_(); if (!to.length) return 'no address set';
   var now = Date.now(), last = Number(PROPS.getProperty('alertLast') || 0) || (now - 24 * 3600 * 1000);
-  var lines = [];
+  var lines = [], digest = null;
+  try { digest = takeDigest_(); } catch (e) {}
   // 1. Board updates: the morning run pushes data.enc.json with a message like "Update: 3 new roles, 3 speculative emails".
   try {
     var res = UrlFetchApp.fetch(REPO_COMMITS + new Date(last).toISOString(), { muteHttpExceptions: true, headers: { 'Accept': 'application/vnd.github+json' } });
@@ -388,6 +404,7 @@ function activityCheck() {
     var others = 0;
     c.inbox.filter(function (m) { return m.t > last; }).forEach(function (m) {
       var dom = m.addr.split('@')[1] || '';
+      if (isDigest_(m.addr, m.subject)) return;
       if (muted.indexOf(m.addr) >= 0 || muted.indexOf(dom) >= 0) return;
       if (/^(mailer-daemon|postmaster)@/.test(m.addr)) {
         var failed = ((m.snippet + ' ' + m.subject).match(/[^\s<>"',;()]+@[^\s<>"',;()]+/g) || []).map(function (x) { return x.toLowerCase(); }).filter(function (x) { return !/^(mailer-daemon|postmaster)@|googlemail\.com$|google\.com$/.test(x); })[0];
@@ -403,21 +420,24 @@ function activityCheck() {
   // 3. Messages through the website.
   var msgs; try { msgs = JSON.parse(load_('messages') || '[]'); } catch (x) { msgs = []; }
   var fresh = msgs.filter(function (m) { return m.t > last; });
-  if (fresh.length) lines.push({ text: fresh.length + (fresh.length === 1 ? ' new message' : ' new messages') + ' through your website, from ' + fresh.map(function (m) { return m.name; }).join(', ') + '.' });
+  fresh.forEach(function (m) { lines.push({ text: 'Message through your website from ' + m.name + ' (' + m.email + '): ' + String(m.message).replace(/\s+/g, ' ').slice(0, 600), strong: true }); });
   PROPS.setProperty('alertLast', String(now));
-  if (!lines.length) return 'nothing new';
+  if (!lines.length && !digest) return 'nothing new';
   var replies = lines.some(function (l) { return l.strong; });
-  var subject = replies ? 'Someone has replied to you' : 'New activity on your job board';
-  var text = 'Hello,\n\n' + lines.map(function (l) { return '* ' + l.text; }).join('\n') + '\n\nOpen your board to see everything:\n' + PAGE_URL + '\n';
-  var html = '<p>Hello,</p><ul>' + lines.map(function (l) { return '<li>' + (l.strong ? '<b>' + esc_(l.text) + '</b>' : esc_(l.text)) + '</li>'; }).join('') +
-    '</ul><p><a href="' + PAGE_URL + '">Open your board</a> to see everything.</p><p style="color:#777;font-size:12px">' + PAGE_URL + '</p>';
+  var subject = replies ? 'Someone has replied to you' + (digest ? ', plus today\'s speculative emails' : '') : (digest ? digest.subject : 'New activity on your job board');
+  var text = 'Hello,\n\n' + (lines.length ? lines.map(function (l) { return '* ' + l.text; }).join('\n') + '\n\n' : '') + 'Open your board to see everything:\n' + PAGE_URL + '\n' +
+    (digest ? '\n' + '_'.repeat(40) + '\n\n' + digest.text + '\n' : '');
+  var html = '<p>Hello,</p>' + (lines.length ? '<ul>' + lines.map(function (l) { return '<li>' + (l.strong ? '<b>' + esc_(l.text) + '</b>' : esc_(l.text)) + '</li>'; }).join('') + '</ul>' : '') +
+    '<p><a href="' + PAGE_URL + '">Open your board</a> to see everything.</p>' +
+    (digest ? '<hr style="border:0;border-top:2px solid #0b6b3a;margin:24px 0">' + digest.html : '') +
+    '<p style="color:#777;font-size:12px">' + PAGE_URL + '</p>';
   GmailApp.sendEmail(to.join(','), subject, text, { htmlBody: html, name: 'Your job board' });
-  return 'sent: ' + lines.length;
+  return 'sent: ' + lines.length + (digest ? ' + drafts' : '');
 }
-// Run once from the editor: checks for new activity every hour.
+// Run once from the editor: one check a day, between 9 and 10am UK time (after the 06:40 job run has finished).
 function setupAlerts() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'activityCheck') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('activityCheck').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('activityCheck').timeBased().everyDays(1).atHour(9).inTimezone('Europe/London').create();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyBackup') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(4).inTimezone('Europe/London').create();
   try { dailyBackup(); } catch (e) { Logger.log('Backup could not run yet: ' + e); }
@@ -438,7 +458,8 @@ function contact_(b) {
   list.push({ t: Date.now(), name: name, email: email, message: msg, lang: String(b.lang || '').slice(0, 20), tz: String(b.tz || '').slice(0, 60) });
   while (JSON.stringify(list).length > 60000) list.shift();
   save_('messages', JSON.stringify(list));
-  try {
+  // One email a day: website messages go into the daily activity email. Set the Script Property contactInstant to "yes" to also get each one straight away.
+  if (PROPS.getProperty('contactInstant') === 'yes') try {
     GmailApp.sendEmail(contactTo_().join(','), 'Message from your website: ' + name,
       name + ' (' + email + ') sent you a message through your website:\n\n' + msg + '\n\nReply to this email to answer them directly.',
       { replyTo: email, name: 'Your website' });
