@@ -227,6 +227,7 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
         <button type="button" role="tab" data-tab="progress" aria-selected="false"><span class="ic" aria-hidden="true">📈</span><span class="lbl">Progress</span><span class="ct" id="ct-progress"></span></button>
       </div></div>
     </nav>
+    <div class="grp" style="margin:10px 0 0"><div class="gl">Tom's pages</div><div class="tiles"><a class="btn" href="budget.html" id="tomBudget" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none">💷 Foxgloves Budget</a></div></div>
     <h2 class="here" id="here">💼  Advertised roles</h2>
 
     <section id="rolesView" class="controls">
@@ -482,6 +483,7 @@ textarea.letter{min-height:300px;resize:vertical;line-height:1.55}
     $('lock').hidden = true; $('app').hidden = false; if (DATA.publicSite) ls(SITE_KEY, DATA.publicSite);
     start(); recordOpening(typed); return true;
   }
+  { const tbl = document.getElementById('tomBudget'); if (tbl) tbl.addEventListener('click', () => { try { sessionStorage.setItem('rundown.pw.s', PAGEPW); } catch(e){} }); }
   $('lock').addEventListener('submit', async e => { e.preventDefault(); $('unlock').disabled = true; await unlock($('pw').value, $('remember').checked, true); $('unlock').disabled = false; });
   $('showpw').addEventListener('change', e => { $('pw').type = e.target.checked ? 'text' : 'password'; });
   const SITE_KEY = 'rundown-site';
